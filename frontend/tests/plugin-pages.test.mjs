@@ -16,13 +16,23 @@ function load(path, context = {}) {
   return module.exports
 }
 
-const pluginPages = load('../src/utils/pluginPages.ts')
+const pluginPages = load('../src/utils/pluginPages.ts', { URL })
 
 test('the fragment request keeps the page query so the plugin handler sees its own parameters', () => {
   assert.equal(pluginPages.pluginFragmentUrl('?id=example_page&month=3'), '../api/plugin_page?id=example_page&month=3')
   assert.equal(pluginPages.pluginFragmentUrl(''), '../api/plugin_page')
   // The modern page sits one level under /ui/, so the API resolves beside /ui/, not inside it.
   assert.equal(new URL(pluginPages.pluginFragmentUrl('?id=a'), 'https://example.test/base/ui/plugin?id=a').pathname, '/base/api/plugin_page')
+})
+
+test('predbat.api() resolves from the modern page to Predbat\'s root, keeping an ingress prefix', () => {
+  const direct = pluginPages.predbatHelper('https://predbat.test/ui/plugin?id=costs')
+  assert.equal(direct.base, '/')
+  assert.equal(direct.api('example_page?period=week'), '/api/example_page?period=week')
+  assert.equal(direct.api('/example_page'), '/api/example_page')
+  const ingress = pluginPages.predbatHelper('https://ha.test/api/hassio_ingress/abc123/ui/plugin?id=costs')
+  assert.equal(ingress.base, '/api/hassio_ingress/abc123/')
+  assert.equal(ingress.api('example_page'), '/api/hassio_ingress/abc123/api/example_page')
 })
 
 /** Minimal stand-in for the DOM nodes activatePluginScripts touches. */

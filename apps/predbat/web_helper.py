@@ -8948,12 +8948,12 @@ def get_menu_html(calculating, default_page, arg_errors, THIS_VERSION, battery_s
     plugin_links = ""
     for page in plugin_pages or []:
         page_title = html.escape(str(page.get("title", "")), quote=True)
-        page_path = html.escape(str(page.get("path", "")), quote=True)
+        page_id = html.escape(str(page.get("id", "")), quote=True)
         page_icon = page.get("icon")
         icon_html = ""
         if page_icon and str(page_icon).replace("-", "").isalnum():
             icon_html = '<span class="mdi mdi-' + html.escape(str(page_icon), quote=True) + '" aria-hidden="true" style="margin-right: 8px;"></span>'
-        plugin_links += '<a href="./' + page_path.lstrip("/") + '">' + icon_html + page_title + "</a>\n"
+        plugin_links += '<a href="./plugin?id=' + page_id + '">' + icon_html + page_title + "</a>\n"
     plugin_menu = ""
     if plugin_links:
         plugin_menu = '<div class="menu-dropdown"><button class="menu-dropdown-toggle" type="button" data-menu="plugins-menu" onclick="toggleMenuDropdown(event, \'plugins-menu\')">Plugins &#9662;</button></div>'
@@ -9309,7 +9309,13 @@ menuLinks.forEach(link => {
     link.classList.remove('active');
 
     // Check if this link's href matches the current page
-    const linkPath = new URL(link.href).pathname;
+    const linkUrl = new URL(link.href);
+    const linkPath = linkUrl.pathname;
+
+    // Plugin pages share the /plugin path, so a link that names a page id must match the current one
+    if (linkUrl.searchParams.has('id') && linkUrl.searchParams.get('id') !== new URLSearchParams(window.location.search).get('id')) {
+        return;
+    }
 
     // Ensure we're comparing cleanly
     const cleanLinkPath = linkPath.endsWith('/') ? linkPath.slice(0, -1) : linkPath;
