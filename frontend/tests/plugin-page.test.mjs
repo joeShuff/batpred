@@ -24,6 +24,7 @@ function mountPluginPage({ search, responses }) {
   let effects = []
   let layoutEffects = []
   const requests = []
+  const window = { location: { search, href: 'https://ha.test/api/hassio_ingress/abc123/ui/plugin' + search } }
 
   const react = {
     useState(initial) {
@@ -42,11 +43,11 @@ function mountPluginPage({ search, responses }) {
   }
 
   const utils = { exports: {} }
-  vm.runInNewContext(utilsSource, { module: utils, exports: utils.exports })
+  vm.runInNewContext(utilsSource, { module: utils, exports: utils.exports, URL })
   const module = { exports: {} }
   vm.runInNewContext(pageSource, {
     module, exports: module.exports, URLSearchParams, AbortController,
-    window: { location: { search } },
+    window,
     fetch: async (url, options) => {
       requests.push({ url, options })
       const next = responses.shift()
@@ -79,7 +80,7 @@ function mountPluginPage({ search, responses }) {
   }
 
   return {
-    requests, container, created, render,
+    requests, container, created, render, window,
     runEffects: () => effects.splice(0).forEach(fn => fn()),
     runLayoutEffects: () => layoutEffects.splice(0).forEach(fn => fn()),
   }
@@ -102,8 +103,10 @@ test('a plugin page shows loading, then writes the fragment into its container a
 
   const tree = elements(page.render())
   assert.equal(tree.find(node => node.props?.role === 'status'), undefined)
-  page.container.scripts = [{ attributes: [], textContent: 'run()', replaceWith(node) { this.replacedWith = node } }]
+  page.container.scripts = [{ attributes: [], textContent: 'run()', replaceWith(node) { this.replacedWith = node; this.helperBase = page.window.predbat?.base } }]
   page.runLayoutEffects()
+  assert.equal(page.container.scripts[0].helperBase, '/api/hassio_ingress/abc123/', 'predbat.api() exists before the fragment scripts run')
+  assert.equal(page.window.predbat.api('costs'), '/api/hassio_ingress/abc123/api/costs')
   assert.equal(page.container.innerHTML, '<p>Costs</p><script>run()</script>')
   assert.equal(page.container.scripts[0].replacedWith, page.created[0], 'the fragment script is swapped for one the browser runs')
   assert.equal(page.created[0].textContent, 'run()')

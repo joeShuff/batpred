@@ -68,8 +68,7 @@ def on_web_start(self):
 
     web.register_page(
         page_id="example_page",
-        title="Example Plugin Page",
-        path="/example_page",  # Served at /plugin/example_page
+        title="Example Plugin Page",  # Served at /plugin?id=example_page
         handler=self.web_page,
         icon="view-dashboard",  # Optional Material Design Icons name
     )
@@ -90,12 +89,10 @@ event loop. Return the content inside the page only: do not include
 and scripts may be included in the fragment; CSS should be scoped to the
 plugin's own container to avoid affecting Predbat or other plugin pages.
 
-Predbat automatically prefixes every plugin page path with `/plugin/`. For
-example, `path="/example_page"` is served at `/plugin/example_page`; plugins
-should provide only the path within that namespace. Paths may be supplied with
-or without a leading slash. They must be safe local paths without query strings,
-fragments, empty segments, or `.`/`..` segments. This reserved namespace
-prevents collisions with Predbat's built-in routes.
+The classic interface serves every plugin page from the one `/plugin` route,
+chosen by its id: `page_id="example_page"` is served at
+`/plugin?id=example_page`. The `id` query parameter is reserved for choosing
+the page, so do not use it for anything else.
 
 The `page_id` must be unique across loaded plugins and contain only letters,
 numbers, underscores or hyphens. The optional `icon` is a Material Design
@@ -113,13 +110,18 @@ serves both interfaces and the same fragment rules apply.
 
 - **Query parameters** are passed through to the handler, so
   `request.query` works the same way in both interfaces, including a `page`
-  parameter of the plugin's own. The modern interface uses `id` to choose the
-  plugin page, so do not use `id` for anything else.
+  parameter of the plugin's own. Both interfaces use `id` to choose the
+  plugin page, so a link to another view of the same page must keep it, for
+  example `?id=example_page&page=2`.
 - **Scripts** in the fragment are run in document order, as on the classic page.
-- **Relative URLs:** `/plugin/<path>` with a single-segment path and
-  `/ui/plugin` both sit one level below Predbat's root, so a link such as
-  `../api/example_page` reaches the same endpoint from either page. Avoid
-  multi-segment page paths if the fragment uses relative links.
+- **API URLs:** both interfaces define `predbat.api(route)` before the
+  fragment's scripts run. Use it for every request to a plugin endpoint, for
+  example `fetch(predbat.api("example_page?period=week"))`. It returns a path
+  under Predbat's root, including the Home Assistant ingress prefix or any other
+  reverse-proxy prefix, worked out by the browser from the page's own URL. Do not
+  write `./api/...` or `../api/...` yourself: the classic page sits at Predbat's
+  root and the modern page one level below it, so neither form works in both.
+  A hard-coded `/api/...` skips the ingress prefix.
 - **Styling:** the modern interface does not load the classic stylesheet or the
   Material Design Icons font. The menu shows a generic plugin icon, and a
   fragment that relies on classic CSS classes or `mdi` icons should bring its

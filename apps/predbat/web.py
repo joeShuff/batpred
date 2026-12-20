@@ -112,6 +112,9 @@ CURVE_EVIDENCE_DAYS = 90  # Curves page: evidence segments up to this old are dr
 CURVE_TEMPERATURE_MARGIN = 5  # Curves page: the grids are drawn this many degrees either side of the evidence
 PLOTLY_GL3D_URL = "https://cdn.jsdelivr.net/npm/plotly.js-gl3d-dist-min@2.35.2/plotly-gl3d.min.js"  # loaded on the Curves page only
 PREDHEAT_CHARTS = ("PredHeat", "PredHeatCost", "PredHeatCalibration")  # Charts menu pages drawn from PredHeat's own entities, listed only while PredHeat is on
+# Defines predbat.api(route) for plugin page scripts. The classic /plugin page sits at Predbat's root
+# depth, so "./" is the root, ingress prefix included; the modern shell defines the same helper from "../".
+PLUGIN_API_HELPER = '<script>window.predbat={base:new URL("./",location.href).pathname,api:function(route){return window.predbat.base+"api/"+String(route).replace(/^\\/+/,"")}};</script>'
 from predbat import THIS_VERSION_DISPLAY
 from component_base import ComponentBase
 from config import APPS_SCHEMA, CONFIG_ITEMS
@@ -858,29 +861,23 @@ class WebInterface(ComponentBase):
         self.registered_endpoints.append({"path": path, "handler": handler, "method": method.upper()})
         self.log(f"Registered endpoint: {method.upper()} {path}")
 
-    def register_page(self, page_id, title, path, icon=None, handler=None):
-        """Register a plugin page under Predbat's reserved /plugin/ URL namespace."""
-        if not isinstance(path, str) or not path or path.startswith("//") or any(char in path for char in ("?", "#", "\\", "\x00")):
-            raise ValueError("Plugin page paths must be a safe plugin-local path")
-        path_parts = path.strip("/").split("/")
-        if not path_parts or any(part in ("", ".", "..") for part in path_parts):
-            raise ValueError("Plugin page paths must be a safe plugin-local path")
+    def register_page(self, page_id, title, icon=None, handler=None):
+        """Register a plugin page, served by the classic interface at /plugin?id=<page_id>.
+
+        Every plugin page shares the one /plugin route, which sits at the same depth as Predbat's
+        other pages, so the classic header's relative links and assets resolve as they do everywhere else.
+        """
         if not asyncio.iscoroutinefunction(handler):
             raise ValueError("Plugin page handler must be asynchronous")
         if not isinstance(page_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", page_id):
             raise ValueError("Plugin page IDs must contain only letters, numbers, underscores or hyphens")
         if page_id in self.registered_pages:
             raise ValueError("Plugin page IDs must be unique")
-        route_path = "/plugin/" + "/".join(path_parts)
-        if any(page["path"] == route_path for page in self.registered_pages.values()):
-            raise ValueError("Plugin page paths must be unique")
-        if any(endpoint["path"] == route_path for endpoint in self.registered_endpoints):
-            raise ValueError("Plugin page paths must not also be registered as an endpoint")
         if icon is not None and (not isinstance(icon, str) or not icon or not icon.replace("-", "").isalnum()):
             raise ValueError("Plugin page icons must be Material Design Icons names")
-        page = {"id": page_id, "title": title, "path": route_path, "icon": icon, "handler": handler}
+        page = {"id": page_id, "title": title, "icon": icon, "handler": handler}
         self.registered_pages[page_id] = page
-        self.log(f"Registered plugin page: {title} ({route_path})")
+        self.log(f"Registered plugin page: {title} (/plugin?id={page_id})")
 
     async def plugin_page_fragment(self, request, page):
         """Call a plugin page handler and check its result is an HTML fragment.
@@ -908,14 +905,22 @@ class WebInterface(ComponentBase):
 
         return fragment, None
 
-    async def html_plugin_page(self, request, page):
-        """Render a plugin's HTML fragment inside Predbat's standard page shell."""
+    async def html_plugin_page(self, request):
+        """Render the plugin page chosen by ?id=<page_id> inside Predbat's classic page shell.
+
+        The whole request, query string included, is passed to the plugin's handler, as on the
+        modern interface. PLUGIN_API_HELPER runs before the fragment so its scripts can call predbat.api().
+        """
+        page = self.registered_pages.get(request.query.get("id", ""))
+        if page is None:
+            return web.Response(status=404, text="Plugin page not found")
+
         fragment, error = await self.plugin_page_fragment(request, page)
         if error is not None:
             return error
 
         return web.Response(
-            text=self.get_header(page["title"]) + '<main class="plugin-page-content">' + fragment + "</main></body></html>",
+            text=self.get_header(page["title"]) + '<main class="plugin-page-content">' + PLUGIN_API_HELPER + fragment + "</main></body></html>",
             content_type="text/html",
         )
 
@@ -1179,9 +1184,8 @@ class WebInterface(ComponentBase):
         if hasattr(self.base, "plugin_system") and self.base.plugin_system:
             self.base.plugin_system.call_hooks("on_web_start")
 
-        # Register plugin pages after plugins have declared them in on_web_start.
-        for page in self.registered_pages.values():
-            app.router.add_get(page["path"], lambda request, page=page: self.html_plugin_page(request, page))
+        # Every plugin page is served from the one /plugin route and chosen by ?id=<page_id>.
+        app.router.add_get("/plugin", self.html_plugin_page)
 
         # Register any dynamically registered endpoints
         for endpoint in self.registered_endpoints:

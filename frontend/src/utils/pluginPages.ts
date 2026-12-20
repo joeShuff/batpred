@@ -2,7 +2,7 @@
  * Plugin pages in the modern interface.
  *
  * A plugin registers a page with WebInterface.register_page(). The classic
- * interface serves it at /plugin/<path>; the modern interface serves its own
+ * interface serves it at /plugin?id=<page_id>; the modern interface serves its own
  * entry point at /ui/plugin?id=<page_id> and fetches the plugin's bare HTML
  * fragment from /api/plugin_page. The flat /ui/plugin URL keeps the bundle's
  * relative asset and API URLs one level under /ui/, as on every other page.
@@ -15,6 +15,22 @@
  */
 export function pluginFragmentUrl(search: string): string {
   return '../api/plugin_page' + search
+}
+
+export type PredbatHelper = {
+  base: string
+  api: (route: string) => string
+}
+
+/**
+ * The predbat.api() helper given to plugin page scripts, as the classic page
+ * defines it. The modern page sits one level under Predbat's root, so the root
+ * is "../" from the page's own URL; resolving it in the browser keeps any
+ * ingress or proxy prefix without the server having to know it.
+ */
+export function predbatHelper(pageHref: string): PredbatHelper {
+  const base = new URL('../', pageHref).pathname
+  return { base, api: (route: string) => base + 'api/' + String(route).replace(/^\/+/, '') }
 }
 
 type ScriptLike = {

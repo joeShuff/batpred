@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { PluginPageSummary } from '../types/status'
-import { activatePluginScripts, pluginFragmentUrl } from '../utils/pluginPages'
+import { activatePluginScripts, pluginFragmentUrl, predbatHelper } from '../utils/pluginPages'
+import type { PredbatHelper } from '../utils/pluginPages'
 
 import './PluginPage.css'
+
+declare global {
+  interface Window {
+    predbat?: PredbatHelper
+  }
+}
 
 type FragmentState =
   | { status: 'loading' }
@@ -15,7 +22,7 @@ type FragmentState =
  *
  * The plugin's handler returns an HTML fragment (no html/head/body), which is
  * placed in this page's container. The fragment owns its heading, styles and
- * scripts, exactly as on the classic /plugin/<path> page.
+ * scripts, exactly as on the classic /plugin?id=<page_id> page.
  */
 export default function PluginPage({ pages }: { pages: PluginPageSummary[] }) {
   const id = new URLSearchParams(window.location.search).get('id') ?? ''
@@ -55,6 +62,8 @@ export default function PluginPage({ pages }: { pages: PluginPageSummary[] }) {
       container.innerHTML = ''
       return
     }
+    // The fragment's scripts may call predbat.api(), so it must exist before they run.
+    window.predbat = predbatHelper(window.location.href)
     container.innerHTML = state.html
     activatePluginScripts(container)
   }, [state])

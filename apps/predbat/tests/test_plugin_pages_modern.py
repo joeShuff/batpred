@@ -6,7 +6,7 @@
 
 """Tests for plugin pages in the modern (React) web interface.
 
-The classic interface renders a plugin page at /plugin/<path> inside its own page shell.
+The classic interface renders a plugin page at /plugin?id=<page_id> inside its own page shell.
 The modern interface lists the pages from /api/status, serves its React entry point at
 /ui/plugin?id=<page_id> and fetches the bare fragment from /api/plugin_page?id=<page_id>.
 """
@@ -53,7 +53,7 @@ def test_plugin_page_api_returns_bare_fragment_and_forwards_query():
         seen["month"] = request.query.get("month")
         return "<section><h1>Plugin content</h1></section>"
 
-    web.register_page("example_page", "Example Plugin Page", "/example_page", handler=page_handler)
+    web.register_page("example_page", "Example Plugin Page", handler=page_handler)
     response = asyncio.run(web.html_api_plugin_page(fragment_request("?id=example_page&month=3")))
 
     assert response.status == 200
@@ -70,7 +70,7 @@ def test_plugin_page_api_accepts_text_html_response():
     async def page_handler(request):
         return aiohttp_web.Response(text="<p>from a response</p>", content_type="text/html")
 
-    web.register_page("example_page", "Example", "/example_page", handler=page_handler)
+    web.register_page("example_page", "Example", handler=page_handler)
     response = asyncio.run(web.html_api_plugin_page(fragment_request("?id=example_page")))
 
     assert response.status == 200
@@ -98,9 +98,9 @@ def test_plugin_page_api_applies_the_fragment_contract():
     async def forbidden_handler(request):
         return aiohttp_web.Response(status=403, text="no")
 
-    web.register_page("document", "Document", "/document", handler=document_handler)
-    web.register_page("json", "JSON", "/json", handler=json_handler)
-    web.register_page("forbidden", "Forbidden", "/forbidden", handler=forbidden_handler)
+    web.register_page("document", "Document", handler=document_handler)
+    web.register_page("json", "JSON", handler=json_handler)
+    web.register_page("forbidden", "Forbidden", handler=forbidden_handler)
 
     document = asyncio.run(web.html_api_plugin_page(fragment_request("?id=document")))
     assert document.status == 500
@@ -120,8 +120,8 @@ def test_status_lists_plugin_pages(my_predbat):
     async def page_handler(request):
         return "<p>content</p>"
 
-    web.register_page("example_page", "Example Plugin Page", "/example_page", icon="view-dashboard", handler=page_handler)
-    web.register_page("another", "Another", "/another", handler=page_handler)
+    web.register_page("example_page", "Example Plugin Page", icon="view-dashboard", handler=page_handler)
+    web.register_page("another", "Another", handler=page_handler)
 
     status = json.loads(asyncio.run(web.html_api_get_status(None)).text)
     assert status["plugin_pages"] == [
